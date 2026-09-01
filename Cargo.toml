@@ -1,0 +1,21 @@
+[package]
+name = "nids-rs"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+pnet = "0.35"
+dashmap = "6"
+chrono = "0.4"
+ctrlc = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tiny_http = "0.12"
+# "bundled" compila o SQLite junto do binário — não precisa instalar
+# libsqlite3 no sistema, importante pra rodar em qualquer máquina/VM de teste.
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+[[bin]]
+name = "nids-rs"
+path = "src/main.rs"

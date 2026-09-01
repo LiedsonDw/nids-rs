@@ -1,0 +1,35 @@
+# Configuração do nids-rs
+# Todos os campos são opcionais — se o arquivo não existir, ou algum campo
+# faltar, os valores padrão (definidos em src/config.rs) são usados.
+
+# Interface de rede a escutar. Se vazio, deve ser passada como argumento
+# na linha de comando (que tem prioridade sobre este campo).
+interface = ""
+
+# Janela de tempo (em segundos) usada para agregar atividade por IP.
+window_secs = 10
+
+# Nº de portas TCP distintas tocadas na janela para disparar alerta de port scan.
+tcp_port_scan_threshold = 15
+
+# Nº de portas UDP distintas tocadas na janela para disparar alerta de UDP scan.
+udp_port_scan_threshold = 10
+
+# Nº de tentativas de conexão à mesma porta sensível na janela para
+# disparar alerta de possível brute force.
+brute_force_threshold = 8
+
+# Portas comumente alvo de brute force.
+sensitive_ports = [22, 21, 23, 3389, 445]
+
+# IPs que nunca devem gerar alerta (ex: seu próprio IP de teste).
+allowlist = ["127.0.0.1"]
+
+# Arquivo onde os alertas também serão gravados (além do stdout e do banco).
+log_file = "alerts.log"
+
+# Arquivo do banco SQLite onde os alertas são persistidos.
+db_path = "nids.db"
+
+# Porta do dashboard web embutido (acesse http://localhost:<web_port>).
+web_port = 8080
