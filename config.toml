@@ -33,3 +33,29 @@ db_path = "nids.db"
 
 # Porta do dashboard web embutido (acesse http://localhost:<web_port>).
 web_port = 8080
+
+# --- Detecção volumétrica (flood / DDoS) ---
+# Diferente dos parâmetros acima (que agrupam por IP de origem), estes
+# agrupam por PORTA DE DESTINO — um flood é volume alto contra um alvo,
+# não diversidade de portas tocadas.
+
+# Janela curta usada para medir taxa de pacotes/s (bem menor que window_secs,
+# porque flood se manifesta em segundos).
+flood_window_secs = 2
+
+# Nº de pacotes SYN contra a MESMA porta na janela de flood para alertar
+# SYN flood. 200 em 2s ~= 100 pacotes/segundo.
+syn_flood_threshold = 200
+
+# Nº de pacotes UDP contra a MESMA porta na janela de flood para alertar
+# UDP flood.
+udp_flood_threshold = 200
+
+# Igual ao acima, mas específico para as portas 80/443 (tráfego web
+# legítimo tende a ser mais volumoso, threshold maior evita falso positivo).
+http_flood_threshold = 400
+
+# Nº mínimo de IPs de origem distintos batendo na mesma porta, dentro da
+# janela de flood, para classificar como DDoS em vez de flood de origem
+# única (possivelmente spoofada).
+ddos_min_sources = 20

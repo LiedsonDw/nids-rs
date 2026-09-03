@@ -18,6 +18,11 @@ struct RawConfig {
     log_file: Option<String>,
     db_path: Option<String>,
     web_port: Option<u16>,
+    flood_window_secs: Option<u64>,
+    syn_flood_threshold: Option<usize>,
+    udp_flood_threshold: Option<usize>,
+    http_flood_threshold: Option<usize>,
+    ddos_min_sources: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -32,6 +37,25 @@ pub struct Config {
     pub log_file: String,
     pub db_path: String,
     pub web_port: u16,
+
+    /// Janela curta usada para detecção volumétrica (flood/DDoS) — bem
+    /// menor que `window`, porque flood se manifesta em segundos, não em
+    /// dezenas de segundos como um scan de portas.
+    pub flood_window: Duration,
+    /// Nº de pacotes SYN contra a MESMA porta na janela de flood para
+    /// disparar alerta de SYN flood.
+    pub syn_flood_threshold: usize,
+    /// Nº de pacotes UDP contra a MESMA porta na janela de flood para
+    /// disparar alerta de UDP flood.
+    pub udp_flood_threshold: usize,
+    /// Igual ao syn_flood_threshold, mas específico pras portas 80/443
+    /// (tráfego web legítimo tende a ser mais volumoso, então o threshold
+    /// é maior para reduzir falso positivo).
+    pub http_flood_threshold: usize,
+    /// Nº mínimo de IPs de origem distintos batendo na mesma porta, dentro
+    /// da janela de flood, para classificar como DDoS (em vez de flood de
+    /// origem única/spoofada).
+    pub ddos_min_sources: usize,
 }
 
 impl Default for Config {
@@ -47,6 +71,12 @@ impl Default for Config {
             log_file: "alerts.log".to_string(),
             db_path: "nids.db".to_string(),
             web_port: 8080,
+
+            flood_window: Duration::from_secs(2),
+            syn_flood_threshold: 200,   // ~100 pacotes/s
+            udp_flood_threshold: 200,   // ~100 pacotes/s
+            http_flood_threshold: 400,  // ~200 pacotes/s (tráfego web normal é mais volumoso)
+            ddos_min_sources: 20,
         }
     }
 }
@@ -98,6 +128,21 @@ pub fn load_config(path: &str) -> Config {
     }
     if let Some(v) = raw.web_port {
         cfg.web_port = v;
+    }
+    if let Some(secs) = raw.flood_window_secs {
+        cfg.flood_window = Duration::from_secs(secs);
+    }
+    if let Some(v) = raw.syn_flood_threshold {
+        cfg.syn_flood_threshold = v;
+    }
+    if let Some(v) = raw.udp_flood_threshold {
+        cfg.udp_flood_threshold = v;
+    }
+    if let Some(v) = raw.http_flood_threshold {
+        cfg.http_flood_threshold = v;
+    }
+    if let Some(v) = raw.ddos_min_sources {
+        cfg.ddos_min_sources = v;
     }
 
     cfg

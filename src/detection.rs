@@ -3,6 +3,7 @@
 
 use crate::alerts::AlertKind;
 use crate::config::Config;
+use crate::flood::{self, FloodMap};
 use crate::hub::AlertHub;
 use crate::state::{IpState, StateMap};
 use pnet::packet::ethernet::{EtherTypes, EthernetPacket};
@@ -15,7 +16,13 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
-pub fn handle_ethernet(eth: &EthernetPacket, state: &StateMap, config: &Config, hub: &Arc<AlertHub>) {
+pub fn handle_ethernet(
+    eth: &EthernetPacket,
+    state: &StateMap,
+    flood_state: &FloodMap,
+    config: &Config,
+    hub: &Arc<AlertHub>,
+) {
     if eth.get_ethertype() != EtherTypes::Ipv4 {
         return; // MVP: só IPv4
     }
@@ -28,13 +35,20 @@ pub fn handle_ethernet(eth: &EthernetPacket, state: &StateMap, config: &Config, 
     }
 
     match ipv4.get_next_level_protocol() {
-        IpNextHeaderProtocols::Tcp => handle_tcp(&ipv4, src_ip, state, config, hub),
-        IpNextHeaderProtocols::Udp => handle_udp(&ipv4, src_ip, state, config, hub),
+        IpNextHeaderProtocols::Tcp => handle_tcp(&ipv4, src_ip, state, flood_state, config, hub),
+        IpNextHeaderProtocols::Udp => handle_udp(&ipv4, src_ip, state, flood_state, config, hub),
         _ => {}
     }
 }
 
-fn handle_tcp(ipv4: &Ipv4Packet, src_ip: IpAddr, state: &StateMap, config: &Config, hub: &Arc<AlertHub>) {
+fn handle_tcp(
+    ipv4: &Ipv4Packet,
+    src_ip: IpAddr,
+    state: &StateMap,
+    flood_state: &FloodMap,
+    config: &Config,
+    hub: &Arc<AlertHub>,
+) {
     let Some(tcp) = TcpPacket::new(ipv4.payload()) else { return };
 
     let dst_port = tcp.get_destination();
@@ -48,6 +62,13 @@ fn handle_tcp(ipv4: &Ipv4Packet, src_ip: IpAddr, state: &StateMap, config: &Conf
     }
 
     let now = Instant::now();
+
+    // Detecção volumétrica (SYN flood / HTTP flood / DDoS) — agrupada por
+    // porta de destino, independente da detecção de scan abaixo.
+    if is_syn_only {
+        flood::record_tcp_syn(flood_state, dst_port, src_ip, now, config, hub);
+    }
+
     let mut entry = state.entry(src_ip).or_insert_with(IpState::default);
     entry.tcp_events.push((dst_port, now, flags));
     entry.prune(now, config.window);
@@ -83,11 +104,23 @@ fn handle_tcp(ipv4: &Ipv4Packet, src_ip: IpAddr, state: &StateMap, config: &Conf
     }
 }
 
-fn handle_udp(ipv4: &Ipv4Packet, src_ip: IpAddr, state: &StateMap, config: &Config, hub: &Arc<AlertHub>) {
+fn handle_udp(
+    ipv4: &Ipv4Packet,
+    src_ip: IpAddr,
+    state: &StateMap,
+    flood_state: &FloodMap,
+    config: &Config,
+    hub: &Arc<AlertHub>,
+) {
     let Some(udp) = UdpPacket::new(ipv4.payload()) else { return };
     let dst_port = udp.get_destination();
 
     let now = Instant::now();
+
+    // Detecção volumétrica (UDP flood / DDoS), independente da contagem de
+    // portas distintas usada para UDP port scan logo abaixo.
+    flood::record_udp(flood_state, dst_port, src_ip, now, config, hub);
+
     let mut entry = state.entry(src_ip).or_insert_with(IpState::default);
     entry.udp_events.push((dst_port, now));
     entry.prune(now, config.window);

@@ -12,6 +12,10 @@ pub enum AlertKind {
     UdpPortScan,
     StealthScan,
     BruteForce,
+    SynFlood,
+    UdpFlood,
+    HttpFlood,
+    DdosSuspected,
 }
 
 impl AlertKind {
@@ -23,6 +27,10 @@ impl AlertKind {
             AlertKind::UdpPortScan => "udp_port_scan",
             AlertKind::StealthScan => "stealth_scan",
             AlertKind::BruteForce => "brute_force",
+            AlertKind::SynFlood => "syn_flood",
+            AlertKind::UdpFlood => "udp_flood",
+            AlertKind::HttpFlood => "http_flood",
+            AlertKind::DdosSuspected => "ddos_suspected",
         }
     }
 
@@ -33,6 +41,10 @@ impl AlertKind {
             AlertKind::UdpPortScan => "PORT SCAN UDP",
             AlertKind::StealthScan => "SCAN FURTIVO",
             AlertKind::BruteForce => "BRUTE FORCE",
+            AlertKind::SynFlood => "SYN FLOOD",
+            AlertKind::UdpFlood => "UDP FLOOD",
+            AlertKind::HttpFlood => "HTTP/HTTPS FLOOD",
+            AlertKind::DdosSuspected => "DDoS SUSPEITO",
         }
     }
 
@@ -42,6 +54,10 @@ impl AlertKind {
             "udp_port_scan" => Some(AlertKind::UdpPortScan),
             "stealth_scan" => Some(AlertKind::StealthScan),
             "brute_force" => Some(AlertKind::BruteForce),
+            "syn_flood" => Some(AlertKind::SynFlood),
+            "udp_flood" => Some(AlertKind::UdpFlood),
+            "http_flood" => Some(AlertKind::HttpFlood),
+            "ddos_suspected" => Some(AlertKind::DdosSuspected),
             _ => None,
         }
     }
