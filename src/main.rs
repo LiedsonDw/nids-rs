@@ -14,6 +14,7 @@ mod alerts;
 mod config;
 mod db;
 mod detection;
+mod flood;
 mod hub;
 mod state;
 mod web;
@@ -62,6 +63,7 @@ fn main() {
     });
     let hub = Arc::new(AlertHub::new(&config.log_file, db));
     let state = state::new_state_map();
+    let flood_state = flood::new_flood_map();
     let running = Arc::new(AtomicBool::new(true));
 
     // Dashboard web numa thread separada
@@ -71,8 +73,9 @@ fn main() {
         std::thread::spawn(move || web::run(hub, port));
     }
 
-    // Limpeza periódica do estado de detecção
+    // Limpeza periódica do estado de detecção (scan e flood têm janelas diferentes)
     state::spawn_cleanup_thread(Arc::clone(&state), config.window, Arc::clone(&running));
+    flood::spawn_cleanup_thread(Arc::clone(&flood_state), config.flood_window, Arc::clone(&running));
 
     // Ctrl+C
     {
@@ -86,8 +89,16 @@ fn main() {
     }
 
     println!(
-        "nids-rs escutando em '{iface_name}' (janela={:?}, tcp_thr={}, udp_thr={}, bf_thr={}) — Ctrl+C para sair",
+        "nids-rs escutando em '{iface_name}' (janela_scan={:?}, tcp_thr={}, udp_thr={}, bf_thr={}) — Ctrl+C para sair",
         config.window, config.tcp_port_scan_threshold, config.udp_port_scan_threshold, config.brute_force_threshold
+    );
+    println!(
+        "[info] flood: janela={:?}, syn_thr={}, udp_thr={}, http_thr={}, ddos_min_ips={}",
+        config.flood_window,
+        config.syn_flood_threshold,
+        config.udp_flood_threshold,
+        config.http_flood_threshold,
+        config.ddos_min_sources
     );
     println!("[info] banco: {} | log: {}", config.db_path, config.log_file);
     if !config.allowlist.is_empty() {
@@ -98,7 +109,7 @@ fn main() {
         match rx.next() {
             Ok(raw_packet) => {
                 if let Some(eth) = EthernetPacket::new(raw_packet) {
-                    detection::handle_ethernet(&eth, &state, &config, &hub);
+                    detection::handle_ethernet(&eth, &state, &flood_state, &config, &hub);
                 }
             }
             Err(e) => {
