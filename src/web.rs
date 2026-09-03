@@ -31,10 +31,14 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
   th { background: #1e2536; color: #8a92a6; font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.05em; }
   tr:not(:last-child) td { border-bottom: 1px solid #232a3d; }
   .badge { padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
-  .tcp_port_scan { background: #2c2410; color: #f0b429; }
-  .udp_port_scan { background: #12283a; color: #4fb0e6; }
-  .stealth_scan  { background: #2e1830; color: #d15fd6; }
-  .brute_force   { background: #331414; color: #f4655a; }
+  .tcp_port_scan   { background: #2c2410; color: #f0b429; }
+  .udp_port_scan   { background: #12283a; color: #4fb0e6; }
+  .stealth_scan    { background: #2e1830; color: #d15fd6; }
+  .brute_force     { background: #331414; color: #f4655a; }
+  .syn_flood       { background: #3a1a10; color: #ff8a4c; }
+  .udp_flood       { background: #10303a; color: #4cd9ff; }
+  .http_flood      { background: #1a3a24; color: #4cff8f; }
+  .ddos_suspected  { background: #3a1010; color: #ff4c4c; }
   .empty { color: #8a92a6; padding: 20px; text-align: center; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#3ddc84; margin-right:6px; animation: pulse 1.5s infinite; }
   @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
@@ -70,6 +74,10 @@ async function refresh() {
       <div class="card"><div class="n">${c.udp_port_scan || 0}</div><div class="l">Port Scan UDP</div></div>
       <div class="card"><div class="n">${c.stealth_scan || 0}</div><div class="l">Scan Furtivo</div></div>
       <div class="card"><div class="n">${c.brute_force || 0}</div><div class="l">Brute Force</div></div>
+      <div class="card"><div class="n">${c.syn_flood || 0}</div><div class="l">SYN Flood</div></div>
+      <div class="card"><div class="n">${c.udp_flood || 0}</div><div class="l">UDP Flood</div></div>
+      <div class="card"><div class="n">${c.http_flood || 0}</div><div class="l">HTTP/HTTPS Flood</div></div>
+      <div class="card"><div class="n">${c.ddos_suspected || 0}</div><div class="l">DDoS Suspeito</div></div>
     `;
 
     const rowsEl = document.getElementById('rows');
