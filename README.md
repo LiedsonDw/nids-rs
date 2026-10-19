@@ -114,18 +114,8 @@ Como é SQLite puro, dá pra abrir o arquivo `nids.db` com qualquer cliente
 sqlite3 nids.db "SELECT * FROM alerts ORDER BY id DESC LIMIT 20;"
 ```
 
-Isso é útil pra mostrar na banca que os dados realmente estão persistidos,
-não só na tela.
 
-### Sobre Grafana
-
-Se quiser evoluir pra uma stack "de mercado" depois, o caminho seria expor
-um endpoint `/metrics` no formato Prometheus (`metrics-exporter-prometheus`)
-e apontar um Grafana pra ele — vale citar como "trabalho futuro" no
-relatório. Para a apresentação em si, o dashboard embutido evita depender
-de serviços externos rodando.
-
-## Testando (sugestão para a apresentação/relatório)
+## Testando 
 
 De outra máquina (ou VM) na mesma rede, contra o host onde o `nids-rs` está
 rodando:
@@ -146,9 +136,6 @@ nmap -sU <ip-alvo>
 hydra -l root -P wordlist.txt ssh://<ip-alvo>
 ```
 
-Capture prints do dashboard e/ou uma consulta no `nids.db` mostrando a
-detecção de cada um — isso conta mais na avaliação do que qualquer feature
-extra de código.
 
 ## Limitações conhecidas (próximos passos sugeridos)
 
