@@ -5,7 +5,7 @@
 use crate::hub::AlertHub;
 use std::sync::Arc;
 
-const INDEX_HTML: &str = r#"<!DOCTYPE html>
+const INDEX_HTML: &str = r##"<!DOCTYPE html>
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8">
@@ -38,6 +38,20 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
   .empty { color: #8a92a6; padding: 20px; text-align: center; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#3ddc84; margin-right:6px; animation: pulse 1.5s infinite; }
   @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
+
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .chart { background: #161c2c; border: 1px solid #232a3d; border-radius: 10px; padding: 14px 18px; }
+  .chart.wide { grid-column: 1 / -1; }
+  .chart h2 { font-size: 0.72rem; color: #8a92a6; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 12px; font-weight: 600; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.78rem; color: #8a92a6; margin-top: 10px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+  .donut-wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .donut-wrap svg { width: 160px; flex: none; }
+  .ip-row { display: grid; grid-template-columns: 130px 1fr 36px; gap: 10px; align-items: center; font-size: 0.8rem; margin-bottom: 8px; }
+  .ip-bar { background: #1e2536; border-radius: 4px; height: 10px; overflow: hidden; }
+  .ip-bar div { height: 100%; background: #4fb0e6; border-radius: 4px; transition: width .4s; }
+  .ip-n { text-align: right; color: #8a92a6; }
 </style>
 </head>
 <body>
@@ -45,6 +59,21 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
   <div class="sub">Dados persistidos em SQLite · atualiza a cada 2s · <span id="last-update">—</span></div>
 
   <div class="cards" id="cards"></div>
+
+  <div class="charts">
+    <div class="chart wide">
+      <h2>Alertas por minuto (últimos 30 min)</h2>
+      <div id="chart-timeline"></div>
+    </div>
+    <div class="chart">
+      <h2>Distribuição por tipo</h2>
+      <div id="chart-donut" class="donut-wrap"></div>
+    </div>
+    <div class="chart">
+      <h2>Top origens (últimos 200 alertas)</h2>
+      <div id="chart-ips"></div>
+    </div>
+  </div>
 
   <table>
     <thead>
@@ -54,6 +83,122 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
   </table>
 
 <script>
+const KINDS = ['tcp_port_scan', 'udp_port_scan', 'stealth_scan', 'brute_force'];
+const COLORS = { tcp_port_scan: '#f0b429', udp_port_scan: '#4fb0e6', stealth_scan: '#d15fd6', brute_force: '#f4655a' };
+const LABELS = { tcp_port_scan: 'Port Scan TCP', udp_port_scan: 'Port Scan UDP', stealth_scan: 'Scan Furtivo', brute_force: 'Brute Force' };
+const MINUTES = 30;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function parseTs(t) {
+  if (typeof t === 'number') return new Date(t < 1e12 ? t * 1000 : t);
+  let d = new Date(t);
+  if (isNaN(d)) d = new Date(String(t).replace(' ', 'T'));
+  return isNaN(d) ? null : d;
+}
+
+function legend() {
+  return '<div class="legend">' + KINDS.map(k =>
+    `<span><i style="background:${COLORS[k]}"></i>${LABELS[k]}</span>`).join('') + '</div>';
+}
+
+function drawTimeline(alerts) {
+  const el = document.getElementById('chart-timeline');
+  const now = Date.now();
+  const buckets = Array.from({ length: MINUTES }, () => ({}));
+  let parsedAny = false;
+
+  for (const a of alerts) {
+    const d = parseTs(a.timestamp);
+    if (!d) continue;
+    parsedAny = true;
+    const idx = MINUTES - 1 - Math.floor((now - d.getTime()) / 60000);
+    if (idx < 0 || idx >= MINUTES) continue;
+    buckets[idx][a.kind] = (buckets[idx][a.kind] || 0) + 1;
+  }
+  if (alerts.length && !parsedAny) {
+    el.innerHTML = '<div class="empty">Formato de timestamp não reconhecido.</div>';
+    return;
+  }
+
+  const totals = buckets.map(b => Object.values(b).reduce((s, v) => s + v, 0));
+  const max = Math.max(1, ...totals);
+  const W = 900, H = 200, L = 32, B = 22, T = 8;
+  const plotW = W - L, plotH = H - B - T;
+  const bw = plotW / MINUTES;
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
+  // grade horizontal
+  for (let i = 0; i <= 2; i++) {
+    const y = T + plotH - (plotH * i) / 2;
+    svg += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="#232a3d"/>`;
+    svg += `<text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="#8a92a6">${Math.round((max * i) / 2)}</text>`;
+  }
+  // barras empilhadas
+  buckets.forEach((b, i) => {
+    let yCursor = T + plotH;
+    for (const k of KINDS) {
+      const v = b[k] || 0;
+      if (!v) continue;
+      const h = (v / max) * plotH;
+      yCursor -= h;
+      svg += `<rect x="${L + i * bw + 1}" y="${yCursor}" width="${bw - 2}" height="${h}" rx="2" fill="${COLORS[k]}"><title>${LABELS[k]}: ${v}</title></rect>`;
+    }
+  });
+  // eixo X
+  svg += `<text x="${L}" y="${H - 6}" font-size="11" fill="#8a92a6">-${MINUTES}m</text>`;
+  svg += `<text x="${L + plotW / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#8a92a6">-${MINUTES / 2}m</text>`;
+  svg += `<text x="${W}" y="${H - 6}" text-anchor="end" font-size="11" fill="#8a92a6">agora</text>`;
+  svg += '</svg>';
+
+  el.innerHTML = svg + legend();
+}
+
+function drawDonut(counts) {
+  const el = document.getElementById('chart-donut');
+  const total = KINDS.reduce((s, k) => s + (counts[k] || 0), 0);
+  const r = 50, C = 2 * Math.PI * r;
+
+  let svg = '<svg viewBox="0 0 140 140"><g transform="rotate(-90 70 70)">';
+  svg += `<circle cx="70" cy="70" r="${r}" fill="none" stroke="#1e2536" stroke-width="20"/>`;
+  let offset = 0;
+  if (total > 0) {
+    for (const k of KINDS) {
+      const v = counts[k] || 0;
+      if (!v) continue;
+      const len = (v / total) * C;
+      svg += `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${COLORS[k]}" stroke-width="20"
+                stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-offset}"><title>${LABELS[k]}: ${v}</title></circle>`;
+      offset += len;
+    }
+  }
+  svg += '</g>';
+  svg += `<text x="70" y="75" text-anchor="middle" font-size="22" font-weight="700" fill="#e6e9ef">${total}</text></svg>`;
+
+  const items = KINDS.map(k => {
+    const v = counts[k] || 0;
+    const pct = total ? Math.round((v / total) * 100) : 0;
+    return `<div><i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${COLORS[k]}"></i>${LABELS[k]} — <b>${v}</b> (${pct}%)</div>`;
+  }).join('');
+
+  el.innerHTML = svg + `<div style="font-size:.8rem;line-height:1.9">${items}</div>`;
+}
+
+function drawTopIps(alerts) {
+  const el = document.getElementById('chart-ips');
+  const map = {};
+  alerts.forEach(a => { map[a.src_ip] = (map[a.src_ip] || 0) + 1; });
+  const top = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if (!top.length) { el.innerHTML = '<div class="empty">Sem dados.</div>'; return; }
+  const max = top[0][1];
+  el.innerHTML = top.map(([ip, n]) => `
+    <div class="ip-row">
+      <span>${esc(ip)}</span>
+      <div class="ip-bar"><div style="width:${(n / max) * 100}%"></div></div>
+      <span class="ip-n">${n}</span>
+    </div>`).join('');
+}
+
 async function refresh() {
   try {
     const [statsRes, alertsRes] = await Promise.all([
@@ -72,16 +217,20 @@ async function refresh() {
       <div class="card"><div class="n">${c.brute_force || 0}</div><div class="l">Brute Force</div></div>
     `;
 
+    drawTimeline(alerts);
+    drawDonut(c);
+    drawTopIps(alerts);
+
     const rowsEl = document.getElementById('rows');
     if (alerts.length === 0) {
       rowsEl.innerHTML = '<tr><td colspan="4" class="empty">Aguardando alertas...</td></tr>';
     } else {
       rowsEl.innerHTML = alerts.map(a => `
         <tr>
-          <td>${a.timestamp}</td>
-          <td><span class="badge ${a.kind}">${a.kind_label}</span></td>
-          <td>${a.src_ip}</td>
-          <td>${a.detail}</td>
+          <td>${esc(a.timestamp)}</td>
+          <td><span class="badge ${esc(a.kind)}">${esc(a.kind_label)}</span></td>
+          <td>${esc(a.src_ip)}</td>
+          <td>${esc(a.detail)}</td>
         </tr>
       `).join('');
     }
@@ -96,7 +245,7 @@ setInterval(refresh, 2000);
 </script>
 </body>
 </html>
-"#;
+"##;
 
 /// Nº de alertas recentes trazidos para a tabela do dashboard.
 const RECENT_ALERTS_LIMIT: usize = 200;
